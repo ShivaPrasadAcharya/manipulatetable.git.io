@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Advanced Table Editor</title>
+
+<script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
+
+<style>
+body{
+    font-family: Segoe UI, Arial, sans-serif;
+    background:#f4f6f9;
+    margin:20px;
+}
+h2{text-align:center}
+
+.section{
+    background:#fff;
+    border-radius:6px;
+    margin-bottom:15px;
+    box-shadow:0 2px 6px rgba(0,0,0,.08)
+}
+.section-header{
+    background:#2f80ed;
+    color:#fff;
+    padding:10px;
+    cursor:pointer;
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    border-radius:6px 6px 0 0
+}
+.section-content{display:none;padding:12px}
+
+textarea{width:100%;height:120px;padding:8px}
+input,button{padding:6px}
+button{background:#2f80ed;color:#fff;border:none;border-radius:4px;cursor:pointer}
+
+.icon{
+    cursor:pointer;
+    font-size:18px;
+    margin-left:10px
+}
+.tick{
+    color:#dc3545; /* RED */
+    font-weight:bold;
+}
+
+table{
+    width:100%;
+    border-collapse:collapse;
+    margin-top:10px
+}
+th,td{
+    border:1px solid #ccc;
+    padding:6px;
+    text-align:left;   /* LEFT ALIGNMENT */
+    vertical-align:top;
+}
+th{background:#e9ecef}
+
+pre{
+    background:#f1f3f5;
+    padding:10px;
+    overflow-x:auto;
+    white-space:pre-wrap;
+}
+</style>
+</head>
+
+<body>
+
+<h2>Dynamic Table Editor</h2>
+
+<!-- INPUT -->
+<div class="section">
+<div class="section-header" onclick="toggle(this)">
+    <span>📥 Paste Data</span>
+    <span>
+        <span class="icon" onclick="copyInput(event,this)">📋</span> ▶
+    </span>
+</div>
+<div class="section-content">
+<textarea id="pasteArea" placeholder="Preliminary text + table (JSON / CSV / Markdown / Excel-style)"></textarea>
+<br><br>
+<button onclick="loadFromPaste()">Load</button>
+</div>
+</div>
+
+<!-- UPLOAD -->
+<div class="section">
+<div class="section-header" onclick="toggle(this)">
+    <span>📂 Upload File</span><span>▶</span>
+</div>
+<div class="section-content">
+<input type="file" id="fileInput" accept=".json,.csv,.md,.xls,.xlsx">
+</div>
+</div>
+
+<!-- COLUMN CONTROL -->
+<div class="section">
+<div class="section-header" onclick="toggle(this)">
+    <span>🧩 Modify Columns</span><span>▶</span>
+</div>
+<div class="section-content">
+<input id="newColumnName" placeholder="New column">
+<button onclick="addColumn()">Add</button>
+<br><br>
+<input id="deleteColumnName" placeholder="Delete column">
+<button onclick="deleteColumn()">Delete</button>
+</div>
+</div>
+
+<!-- TABLE -->
+<div class="section">
+<div class="section-header" onclick="toggle(this)">
+    <span>📊 Table View</span>
+    <span>
+        <span class="icon" onclick="copyTable(event,this)">📋</span> ▶
+    </span>
+</div>
+<div class="section-content">
+<pre id="preTextOut"></pre>
+<table id="dataTable"></table>
+</div>
+</div>
+
+<!-- JSON -->
+<div class="section">
+<div class="section-header" onclick="toggle(this)">
+    <span>🧾 JSON Output</span>
+    <span>
+        <span class="icon" onclick="copyJSON(event,this)">📋</span> ▶
+    </span>
+</div>
+<div class="section-content">
+<pre id="jsonOutput"></pre>
+</div>
+</div>
+
+<script>
+let jsonData=[];
+let preText="";
+
+/* ---------- COLLAPSE ---------- */
+function toggle(h){
+    const c=h.nextElementSibling;
+    const a=h.querySelector("span:last-child").lastChild;
+    const o=c.style.display==="block";
+    c.style.display=o?"none":"block";
+    a.textContent=o?"▶":"▼";
+}
+
+/* ---------- COPY WITH RED TICK ---------- */
+function copyWithTick(el,text){
+    navigator.clipboard.writeText(text);
+    el.textContent="✔";
+    el.classList.add("tick");
+    setTimeout(()=>{
+        el.textContent="📋";
+        el.classList.remove("tick");
+    },1200);
+}
+
+function copyInput(e,el){
+    e.stopPropagation();
+    copyWithTick(el,pasteArea.value);
+}
+function copyJSON(e,el){
+    e.stopPropagation();
+    copyWithTick(el,jsonOutput.textContent);
+}
+function copyTable(e,el){
+    e.stopPropagation();
+    let t=preText+"\n\n";
+    [...dataTable.rows].forEach(r=>{
+        t+=[...r.cells].map(c=>c.innerText).join("\t")+"\n";
+    });
+    copyWithTick(el,t.trim());
+}
+
+/* ---------- RENDER ---------- */
+function render(){
+    dataTable.innerHTML="";
+    if(!jsonData.length)return;
+
+    const h=dataTable.insertRow();
+    Object.keys(jsonData[0]).forEach(k=>{
+        const th=document.createElement("th");
+        th.textContent=k;
+        h.appendChild(th);
+    });
+
+    jsonData.forEach(r=>{
+        const tr=dataTable.insertRow();
+        Object.values(r).forEach(v=>tr.insertCell().textContent=v);
+    });
+
+    preTextOut.textContent=preText;
+    jsonOutput.textContent =
+        (preText ? preText+"\n\n" : "") +
+        JSON.stringify(jsonData,null,4);
+}
+
+/* ---------- PRELIMINARY TEXT DETECTION ---------- */
+function splitTextAndTable(text){
+    const lines=text.split("\n");
+    const tableStart = lines.findIndex(l =>
+        l.trim().startsWith("[") ||      // JSON
+        l.includes("|") ||               // Markdown
+        l.includes(",")                  // CSV
+    );
+    return {
+        pre: tableStart > 0 ? lines.slice(0, tableStart).join("\n") : "",
+        table: tableStart >= 0 ? lines.slice(tableStart).join("\n") : text
+    };
+}
+
+/* ---------- PARSERS ---------- */
+function parseCSV(t){
+    const l=t.split("\n").filter(Boolean);
+    const h=l[0].split(",");
+    return l.slice(1).map(r=>{
+        const o={};
+        r.split(",").forEach((v,i)=>o[h[i]]=v?.trim()||"");
+        return o;
+    });
+}
+function parseMD(t){
+    const l=t.split("\n").filter(x=>x.includes("|"));
+    const h=l[0].split("|").filter(Boolean).map(x=>x.trim());
+    return l.slice(2).map(r=>{
+        const o={};
+        r.split("|").filter(Boolean).forEach((v,i)=>o[h[i]]=v.trim());
+        return o;
+    });
+}
+
+/* ---------- LOAD ---------- */
+function loadFromPaste(){
+    const raw=pasteArea.value;
+    const s=splitTextAndTable(raw);
+    preText=s.pre;
+
+    if(s.table.trim().startsWith("["))
+        jsonData=JSON.parse(s.table);
+    else if(s.table.includes("|"))
+        jsonData=parseMD(s.table);
+    else
+        jsonData=parseCSV(s.table);
+
+    render();
+}
+
+fileInput.onchange=e=>{
+    const f=e.target.files[0];
+    const r=new FileReader();
+    const ext=f.name.split(".").pop().toLowerCase();
+
+    r.onload=x=>{
+        if(ext==="json"){
+            const txt=x.target.result;
+            const i=txt.indexOf("[");
+            preText=i>0?txt.slice(0,i):"";
+            jsonData=JSON.parse(txt.slice(i));
+        }
+        else if(ext==="csv") jsonData=parseCSV(x.target.result);
+        else if(ext==="md") jsonData=parseMD(x.target.result);
+        else{
+            const wb=XLSX.read(x.target.result,{type:"binary"});
+            jsonData=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]]);
+        }
+        render();
+    };
+    ext.includes("xls")?r.readAsBinaryString(f):r.readAsText(f);
+};
+
+/* ---------- COLUMN OPS ---------- */
+function addColumn(){
+    const n=newColumnName.value.trim();
+    if(!n||jsonData[0][n])return;
+    jsonData.forEach(r=>r[n]="");
+    render();
+}
+function deleteColumn(){
+    const n=deleteColumnName.value.trim();
+    if(!jsonData[0][n])return;
+    jsonData.forEach(r=>delete r[n]);
+    render();
+}
+</script>
+
+</body>
+</html>
