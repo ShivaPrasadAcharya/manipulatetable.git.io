@@ -2,13 +2,13 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<title>Advanced Table Editor</title>
+<title>Dynamic Table Editor</title>
 
 <script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
 
 <style>
 body{
-    font-family: Segoe UI, Arial, sans-serif;
+    font-family:Segoe UI, Arial, sans-serif;
     background:#f4f6f9;
     margin:20px;
 }
@@ -32,38 +32,69 @@ h2{text-align:center}
 }
 .section-content{display:none;padding:12px}
 
-textarea{width:100%;height:120px;padding:8px}
+textarea{width:100%;height:130px;padding:8px}
 input,button{padding:6px}
-button{background:#2f80ed;color:#fff;border:none;border-radius:4px;cursor:pointer}
-
-.icon{
-    cursor:pointer;
-    font-size:18px;
-    margin-left:10px
+button{
+    background:#2f80ed;
+    color:#fff;
+    border:none;
+    border-radius:4px;
+    cursor:pointer
 }
-.tick{
-    color:#dc3545; /* RED */
-    font-weight:bold;
+
+.icon{cursor:pointer;font-size:18px;margin-left:10px}
+.tick{color:red;font-weight:bold;margin-left:5px;display:none}
+
+.table-wrapper{
+    overflow:auto;
+    max-height:350px;
+    border:1px solid #ccc
 }
 
 table{
     width:100%;
-    border-collapse:collapse;
-    margin-top:10px
+    border-collapse:collapse
 }
 th,td{
     border:1px solid #ccc;
     padding:6px;
-    text-align:left;   /* LEFT ALIGNMENT */
-    vertical-align:top;
+    text-align:left;
+    background:#fff
 }
 th{background:#e9ecef}
+
+.sticky-header{
+    position:sticky;
+    top:0;
+    z-index:3
+}
+
+.sticky-col{
+    position:sticky;
+    left:0;
+    z-index:2;
+    background:#fdfdfd
+}
+
+.sticky-col-2{
+    position:sticky;
+    left:120px;
+    z-index:2;
+    background:#fdfdfd
+}
 
 pre{
     background:#f1f3f5;
     padding:10px;
-    overflow-x:auto;
-    white-space:pre-wrap;
+    white-space:pre-wrap
+}
+
+.ribbon{
+    background:#eef6ff;
+    border-left:6px solid #2f80ed;
+    padding:10px;
+    margin-bottom:10px;
+    border-radius:4px
 }
 </style>
 </head>
@@ -75,39 +106,74 @@ pre{
 <!-- INPUT -->
 <div class="section">
 <div class="section-header" onclick="toggle(this)">
-    <span>📥 Paste Data</span>
+    <span>📥 Input</span>
     <span>
-        <span class="icon" onclick="copyInput(event,this)">📋</span> ▶
+        <span class="icon" onclick="copyInput(event)">📋</span>
+        <span id="inputTick" class="tick">✔</span> ▶
     </span>
 </div>
 <div class="section-content">
-<textarea id="pasteArea" placeholder="Preliminary text + table (JSON / CSV / Markdown / Excel-style)"></textarea>
+<textarea id="pasteArea"></textarea>
 <br><br>
 <button onclick="loadFromPaste()">Load</button>
 </div>
 </div>
 
-<!-- UPLOAD -->
-<div class="section">
-<div class="section-header" onclick="toggle(this)">
-    <span>📂 Upload File</span><span>▶</span>
-</div>
-<div class="section-content">
-<input type="file" id="fileInput" accept=".json,.csv,.md,.xls,.xlsx">
-</div>
+<!-- PRE TEXT -->
+<div class="ribbon">
+<label>
+    <input type="checkbox" id="includePreText" checked>
+    Include preliminary text in output
+</label>
 </div>
 
-<!-- COLUMN CONTROL -->
+<!-- LOCKING RIBBON -->
+<div class="ribbon">
+<strong>🔒 Lock Options</strong><br><br>
+
+<label>
+    <input type="checkbox" id="lockHeader">
+    Lock title row
+</label>
+
+<br><br>
+
+<label>
+    <input type="checkbox" id="lockColumns">
+    Lock columns (max 2)
+</label>
+
+<br><br>
+
+<input id="lockCol1" placeholder="Column name 1" style="width:160px;display:none">
+<input id="lockCol2" placeholder="Column name 2" style="width:160px;display:none">
+</div>
+
+<!-- MODIFY -->
 <div class="section">
 <div class="section-header" onclick="toggle(this)">
     <span>🧩 Modify Columns</span><span>▶</span>
 </div>
 <div class="section-content">
+
 <input id="newColumnName" placeholder="New column">
 <button onclick="addColumn()">Add</button>
+
 <br><br>
+
 <input id="deleteColumnName" placeholder="Delete column">
 <button onclick="deleteColumn()">Delete</button>
+
+<hr>
+
+<label>
+    <input type="checkbox" id="rowNoToggle"> Add RowNo
+</label>
+
+<br><br>
+
+<input type="number" id="rowStart" value="1" min="1"
+       style="display:none;width:120px">
 </div>
 </div>
 
@@ -116,12 +182,15 @@ pre{
 <div class="section-header" onclick="toggle(this)">
     <span>📊 Table View</span>
     <span>
-        <span class="icon" onclick="copyTable(event,this)">📋</span> ▶
+        <span class="icon" onclick="copyTable(event)">📋</span>
+        <span id="tableTick" class="tick">✔</span> ▶
     </span>
 </div>
 <div class="section-content">
 <pre id="preTextOut"></pre>
+<div class="table-wrapper">
 <table id="dataTable"></table>
+</div>
 </div>
 </div>
 
@@ -130,7 +199,8 @@ pre{
 <div class="section-header" onclick="toggle(this)">
     <span>🧾 JSON Output</span>
     <span>
-        <span class="icon" onclick="copyJSON(event,this)">📋</span> ▶
+        <span class="icon" onclick="copyJSON(event)">📋</span>
+        <span id="jsonTick" class="tick">✔</span> ▶
     </span>
 </div>
 <div class="section-content">
@@ -139,155 +209,106 @@ pre{
 </div>
 
 <script>
-let jsonData=[];
-let preText="";
+let jsonData=[], preText="";
 
-/* ---------- COLLAPSE ---------- */
+/* ---------- BASIC UI ---------- */
 function toggle(h){
     const c=h.nextElementSibling;
-    const a=h.querySelector("span:last-child").lastChild;
     const o=c.style.display==="block";
     c.style.display=o?"none":"block";
-    a.textContent=o?"▶":"▼";
+    h.querySelector("span:last-child").lastChild.textContent=o?"▶":"▼";
+}
+function showTick(id){
+    const t=document.getElementById(id);
+    t.style.display="inline";
+    setTimeout(()=>t.style.display="none",1000);
 }
 
-/* ---------- COPY WITH RED TICK ---------- */
-function copyWithTick(el,text){
-    navigator.clipboard.writeText(text);
-    el.textContent="✔";
-    el.classList.add("tick");
-    setTimeout(()=>{
-        el.textContent="📋";
-        el.classList.remove("tick");
-    },1200);
+/* ---------- COPY ---------- */
+function copyInput(e){e.stopPropagation();navigator.clipboard.writeText(pasteArea.value);showTick("inputTick")}
+function copyJSON(e){e.stopPropagation();navigator.clipboard.writeText(jsonOutput.textContent);showTick("jsonTick")}
+function copyTable(e){
+    e.stopPropagation();
+    let t=includePreText.checked?preText+"\n\n":"";
+    [...dataTable.rows].forEach(r=>t+= [...r.cells].map(c=>c.innerText).join("\t")+"\n");
+    navigator.clipboard.writeText(t.trim());
+    showTick("tableTick");
 }
 
-function copyInput(e,el){
-    e.stopPropagation();
-    copyWithTick(el,pasteArea.value);
+/* ---------- PARSING ---------- */
+function splitTextAndTable(text){
+    const l=text.split("\n");
+    const i=l.findIndex(x=>x.includes("|")||x.includes(",")||x.trim().startsWith("["));
+    return {pre:l.slice(0,i).join("\n"),table:l.slice(i).join("\n")};
 }
-function copyJSON(e,el){
-    e.stopPropagation();
-    copyWithTick(el,jsonOutput.textContent);
+function parseCSV(t){
+    const l=t.split("\n").filter(Boolean),h=l[0].split(",");
+    return l.slice(1).map(r=>Object.fromEntries(r.split(",").map((v,i)=>[h[i],v.trim()])));
 }
-function copyTable(e,el){
-    e.stopPropagation();
-    let t=preText+"\n\n";
-    [...dataTable.rows].forEach(r=>{
-        t+=[...r.cells].map(c=>c.innerText).join("\t")+"\n";
-    });
-    copyWithTick(el,t.trim());
+function parseMD(t){
+    const l=t.split("\n").filter(x=>x.includes("|"));
+    const h=l[0].split("|").filter(Boolean).map(x=>x.trim());
+    return l.slice(2).map(r=>Object.fromEntries(r.split("|").filter(Boolean).map((v,i)=>[h[i],v.trim()])));
+}
+
+/* ---------- LOAD ---------- */
+function loadFromPaste(){
+    const p=splitTextAndTable(pasteArea.value);
+    preText=p.pre;
+    jsonData=p.table.trim().startsWith("[")?JSON.parse(p.table):
+             p.table.includes("|")?parseMD(p.table):parseCSV(p.table);
+    render();
 }
 
 /* ---------- RENDER ---------- */
 function render(){
     dataTable.innerHTML="";
-    if(!jsonData.length)return;
+    if(!jsonData.length) return;
 
-    const h=dataTable.insertRow();
-    Object.keys(jsonData[0]).forEach(k=>{
+    let out=jsonData.map((r,i)=>{
+        let o={};
+        if(rowNoToggle.checked) o.RowNo=parseInt(rowStart.value||1)+i;
+        Object.assign(o,r);
+        return o;
+    });
+
+    const cols=Object.keys(out[0]);
+    const lock1=lockCol1.value, lock2=lockCol2.value;
+
+    const hr=dataTable.insertRow();
+    cols.forEach((c,i)=>{
         const th=document.createElement("th");
-        th.textContent=k;
-        h.appendChild(th);
+        th.textContent=c;
+        if(lockHeader.checked) th.classList.add("sticky-header");
+        if(lockColumns.checked && c===lock1) th.classList.add("sticky-col");
+        if(lockColumns.checked && c===lock2) th.classList.add("sticky-col-2");
+        hr.appendChild(th);
     });
 
-    jsonData.forEach(r=>{
+    out.forEach(r=>{
         const tr=dataTable.insertRow();
-        Object.values(r).forEach(v=>tr.insertCell().textContent=v);
+        cols.forEach(c=>{
+            const td=tr.insertCell();
+            td.textContent=r[c];
+            if(lockColumns.checked && c===lock1) td.classList.add("sticky-col");
+            if(lockColumns.checked && c===lock2) td.classList.add("sticky-col-2");
+        });
     });
 
-    preTextOut.textContent=preText;
-    jsonOutput.textContent =
-        (preText ? preText+"\n\n" : "") +
-        JSON.stringify(jsonData,null,4);
+    preTextOut.textContent=includePreText.checked?preText:"";
+    jsonOutput.textContent=(includePreText.checked?preText+"\n\n":"")+JSON.stringify(out,null,4);
 }
 
-/* ---------- PRELIMINARY TEXT DETECTION ---------- */
-function splitTextAndTable(text){
-    const lines=text.split("\n");
-    const tableStart = lines.findIndex(l =>
-        l.trim().startsWith("[") ||      // JSON
-        l.includes("|") ||               // Markdown
-        l.includes(",")                  // CSV
-    );
-    return {
-        pre: tableStart > 0 ? lines.slice(0, tableStart).join("\n") : "",
-        table: tableStart >= 0 ? lines.slice(tableStart).join("\n") : text
-    };
-}
+/* ---------- MODIFY ---------- */
+function addColumn(){const n=newColumnName.value;if(n&&!jsonData[0][n]){jsonData.forEach(r=>r[n]="");render()}}
+function deleteColumn(){const n=deleteColumnName.value;jsonData.forEach(r=>delete r[n]);render()}
 
-/* ---------- PARSERS ---------- */
-function parseCSV(t){
-    const l=t.split("\n").filter(Boolean);
-    const h=l[0].split(",");
-    return l.slice(1).map(r=>{
-        const o={};
-        r.split(",").forEach((v,i)=>o[h[i]]=v?.trim()||"");
-        return o;
-    });
-}
-function parseMD(t){
-    const l=t.split("\n").filter(x=>x.includes("|"));
-    const h=l[0].split("|").filter(Boolean).map(x=>x.trim());
-    return l.slice(2).map(r=>{
-        const o={};
-        r.split("|").filter(Boolean).forEach((v,i)=>o[h[i]]=v.trim());
-        return o;
-    });
-}
-
-/* ---------- LOAD ---------- */
-function loadFromPaste(){
-    const raw=pasteArea.value;
-    const s=splitTextAndTable(raw);
-    preText=s.pre;
-
-    if(s.table.trim().startsWith("["))
-        jsonData=JSON.parse(s.table);
-    else if(s.table.includes("|"))
-        jsonData=parseMD(s.table);
-    else
-        jsonData=parseCSV(s.table);
-
-    render();
-}
-
-fileInput.onchange=e=>{
-    const f=e.target.files[0];
-    const r=new FileReader();
-    const ext=f.name.split(".").pop().toLowerCase();
-
-    r.onload=x=>{
-        if(ext==="json"){
-            const txt=x.target.result;
-            const i=txt.indexOf("[");
-            preText=i>0?txt.slice(0,i):"";
-            jsonData=JSON.parse(txt.slice(i));
-        }
-        else if(ext==="csv") jsonData=parseCSV(x.target.result);
-        else if(ext==="md") jsonData=parseMD(x.target.result);
-        else{
-            const wb=XLSX.read(x.target.result,{type:"binary"});
-            jsonData=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]]);
-        }
-        render();
-    };
-    ext.includes("xls")?r.readAsBinaryString(f):r.readAsText(f);
-};
-
-/* ---------- COLUMN OPS ---------- */
-function addColumn(){
-    const n=newColumnName.value.trim();
-    if(!n||jsonData[0][n])return;
-    jsonData.forEach(r=>r[n]="");
-    render();
-}
-function deleteColumn(){
-    const n=deleteColumnName.value.trim();
-    if(!jsonData[0][n])return;
-    jsonData.forEach(r=>delete r[n]);
-    render();
-}
+/* ---------- EVENTS ---------- */
+rowNoToggle.onchange=()=>{rowStart.style.display=rowNoToggle.checked?"inline":"none";render()}
+rowStart.oninput=render
+lockColumns.onchange=()=>{lockCol1.style.display=lockCol2.style.display=lockColumns.checked?"inline":"none";render()}
+lockHeader.onchange=render
+lockCol1.oninput=lockCol2.oninput=render
 </script>
 
 </body>
